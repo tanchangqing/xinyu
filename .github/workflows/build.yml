@@ -5,14 +5,84 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o '*.zip'
+
+      - name: 解压 zip（如果有）
+        run: |
+          for f in *.zip; do
+            if [ -e "$f" ]; then unzip -o "$f"; fi
+          done
+          test -f index.html || { echo "找不到 index.html"; exit 1; }
+
+      - name: 生成安卓工程
+        run: |
+          SRC=XinYu/app/src/main
+          mkdir -p $SRC/assets $SRC/java/com/example/xinyu
+          cp index.html $SRC/assets/
+
+          cat > XinYu/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > XinYu/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.example.xinyu'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.example.xinyu'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > $SRC/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application android:label="心语" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:windowSoftInputMode="adjustResize"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > $SRC/java/com/example/xinyu/MainActivity.java <<'EOF'
+          package com.example.xinyu;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  WebView web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.getSettings().setDomStorageEnabled(true);
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+          }
+          EOF
+
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: gradle assembleDebug
-        working-directory: xinyu
+        working-directory: XinYu
       - uses: actions/upload-artifact@v4
         with:
-          name: xinyu-apk
-          path: xinyu/app/build/outputs/apk/debug/app-debug.apk
+          name: XinYu-apk
+          path: XinYu/app/build/outputs/apk/debug/app-debug.apk
